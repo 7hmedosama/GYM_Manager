@@ -1,0 +1,26 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "gym-manager-501ef",
+          "appId": "1:1026354785952:android:015199d6f79f49bde3a3c5",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "gym-manager-501ef",
+          "configurations": {
+            "android": "1:1026354785952:android:015199d6f79f49bde3a3c5",
+            "windows": "1:1026354785952:web:1a53ec64d187bcb1e3a3c5"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isAuthenticated() && getUserData().isActive == true;
+    }
+
+    function isGymMember(gymId) {
+      return isActiveUser() && getUserData().gymId == gymId;
+    }
+
+    function isOwner(gymId) {
+      return isGymMember(gymId) && getUserData().role == 'owner';
+    }
+
+    function isReceptionist(gymId) {
+      return isGymMember(gymId) && getUserData().role == 'receptionist';
+    }
+
+    // 1. Users Collection
+    // A user can ALWAYS read their own document (needed for login flow)
+    match /users/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow read: if isAuthenticated() && isOwner(resource.data.gymId);
+
+      allow create: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        isOwner(request.resource.data.gymId)
+      );
+
+      allow update: if isAuthenticated() && (
+        (request.auth.uid == userId &&
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'gymId', 'isActive'])) ||
+        isOwner(resource.data.gymId)
+      );
+
+      allow delete: if isAuthenticated() && isOwner(resource.data.gymId);
+    }
+
+    // 2. Gyms Collection
+    match /gyms/{gymId} {
+      allow read: if isAuthenticated() && isGymMember(gymId);
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && isOwner(gymId);
+    }
+
+    // 3. Members Collection
+    match /members/{memberId} {
+      allow read: if isAuthenticated() && isGymMember(resource.data.gymId);
+      allow create: if isAuthenticated() &&
+                    isGymMember(request.resource.data.gymId) &&
+                    request.resource.data.keys().hasAll(['gymId', 'name', 'phone', 'createdAt', 'createdBy']);
+      allow update: if isAuthenticated() &&
+                    isGymMember(resource.data.gymId) &&
+                    request.resource.data.gymId == resource.data.gymId;
+      allow delete: if isAuthenticated() && isOwner(resource.data.gymId);
+    }
+
+    // 4. Subscriptions Collection
+    match /subscriptions/{subscriptionId} {
+      allow read: if isAuthenticated() && isGymMember(resource.data.gymId);
+      allow create: if isAuthenticated() &&
+                    isGymMember(request.resource.data.gymId) &&
+                    request.resource.data.price >= 0 &&
+                    request.resource.data.durationDays > 0;
+      allow update: if isAuthenticated() &&
+                    isGymMember(resource.data.gymId) &&
+                    request.resource.data.gymId == resource.data.gymId;
+      allow delete: if isAuthenticated() && isOwner(resource.data.gymId);
+    }
+
+    // 5. Payments Collection
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated() && isGymMember(resource.data.gymId);
+      allow create: if isAuthenticated() &&
+                    isGymMember(request.resource.data.gymId) &&
+                    request.resource.data.amount > 0;
+      allow update: if false;
+      allow delete: if isAuthenticated() && isOwner(resource.data.gymId);
+    }
+
+    // 6. Expenses Collection
+    match /expenses/{expenseId} {
+      allow read: if isAuthenticated() && isOwner(resource.data.gymId);
+      allow create: if isAuthenticated() &&
+                    isOwner(request.resource.data.gymId) &&
+                    request.resource.data.amount > 0;
+      allow update, delete: if isAuthenticated() && isOwner(resource.data.gymId);
+    }
+
+    // 7. Notifications Collection
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && isGymMember(resource.data.gymId);
+      allow create: if isAuthenticated() && isGymMember(request.resource.data.gymId);
+      allow update: if isAuthenticated() && isGymMember(resource.data.gymId);
+      allow delete: if isAuthenticated() && isOwner(resource.data.gymId);
+    }
+  }
+}
